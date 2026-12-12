@@ -1,0 +1,197 @@
+# Synthetic topology for tests. External connections are mocked.
+devices:
+- device_id: control-node
+  name: 主控节点
+  platform: linux
+  environment: native
+  description: 工具默认运行在此
+  capabilities:
+  - shell
+  - filesystem
+  - http-server
+  login_user: demo-user
+  allowed_operations:
+  - health_check
+  - execute:readonly
+  - fs:trash
+  - fs:restore
+  - fs:read
+  enabled: true
+- device_id: edge-node
+  name: 辅助节点
+  platform: linux
+  environment: native
+  description: 辅助业务节点
+  capabilities:
+  - shell
+  - filesystem
+  - docker
+  login_user: demo-user
+  allowed_operations:
+  - health_check
+  enabled: true
+- device_id: workstation
+  name: 个人电脑 WSL2
+  platform: linux
+  environment: wsl2
+  description: 反向 SSH 接入，背后是 WSL2
+  capabilities:
+  - shell
+  - filesystem
+  login_user: demo-user
+  allowed_operations:
+  - health_check
+  - execute:readonly
+  enabled: true
+- device_id: mobile-node
+  name: Android 手机 Termux
+  platform: android
+  environment: termux
+  description: 能力受 Termux 限制
+  capabilities:
+  - shell
+  login_user: demo-mobile
+  allowed_operations:
+  - health_check
+  enabled: true
+tunnels:
+- tunnel_id: local-main
+  name: 本地执行
+  type: local
+  source: control-node
+  target: control-node
+  initiator: local
+  recovery_owner: local
+  controllable: true
+  enabled: true
+  connection_profile:
+    command: hostname
+    timeout_seconds: 5
+  services:
+  - control-shell
+- tunnel_id: edge-ssh
+  name: 主控 → 辅助节点
+  type: ssh
+  source: control-node
+  target: edge-node
+  initiator: local
+  recovery_owner: local
+  controllable: true
+  enabled: true
+  connection_profile:
+    host: ssh.example.invalid
+    port: 22
+    user: demo-user
+    key: ~/.ssh/id_tm_example
+    command: hostname
+    timeout_seconds: 10
+  services:
+  - edge-shell
+- tunnel_id: workstation-ssh
+  name: 电脑 → 云端反向隧道
+  type: reverse-ssh
+  source: control-node
+  target: workstation
+  initiator: target
+  recovery_owner: target
+  controllable: false
+  enabled: true
+  connection_profile:
+    host: 127.0.0.1
+    port: 2222
+    user: demo-user
+    key: ~/.ssh/id_tm_example
+    command: hostname
+    timeout_seconds: 8
+  services:
+  - workstation-shell
+- tunnel_id: mobile-ssh
+  name: 手机 → 云端反向隧道
+  type: reverse-ssh
+  source: control-node
+  target: mobile-node
+  initiator: target
+  recovery_owner: target
+  controllable: false
+  enabled: true
+  connection_profile:
+    host: 127.0.0.1
+    port: 2223
+    user: demo-mobile
+    key: ~/.ssh/id_tm_example
+    command: whoami
+    timeout_seconds: 8
+  services:
+  - mobile-shell
+- tunnel_id: cf-control
+  name: Cloudflare 公网入口（主控）
+  type: cloudflare
+  source: public
+  target: control-node
+  initiator: local
+  recovery_owner: local
+  controllable: true
+  enabled: true
+  connection_profile:
+    connector_on: local
+    connector_pattern: cloudflared
+    public_url: https://service.example.invalid/
+    timeout_seconds: 8
+  services:
+  - control-http
+- tunnel_id: cf-edge
+  name: Cloudflare 公网入口（辅助节点）
+  type: cloudflare
+  source: public
+  target: edge-node
+  initiator: local
+  recovery_owner: local
+  controllable: true
+  enabled: true
+  connection_profile:
+    connector_on: ssh
+    connector_pattern: cloudflared
+    probe_dependencies:
+      connector: edge-ssh
+    ssh_profile:
+      host: ssh.example.invalid
+      port: 22
+      user: demo-user
+      key: ~/.ssh/id_tm_example
+    public_url: https://service.example.invalid/
+    timeout_seconds: 8
+  services:
+  - edge-http
+services:
+- service_id: control-shell
+  device_id: control-node
+  tunnel_id: local-main
+  kind: shell
+  enabled: true
+- service_id: edge-shell
+  device_id: edge-node
+  tunnel_id: edge-ssh
+  kind: shell
+  enabled: true
+- service_id: workstation-shell
+  device_id: workstation
+  tunnel_id: workstation-ssh
+  kind: shell
+  enabled: true
+- service_id: mobile-shell
+  device_id: mobile-node
+  tunnel_id: mobile-ssh
+  kind: shell
+  enabled: true
+- service_id: control-http
+  device_id: control-node
+  tunnel_id: cf-control
+  kind: http
+  endpoint: https://service.example.invalid/
+  enabled: true
+- service_id: edge-http
+  device_id: edge-node
+  tunnel_id: cf-edge
+  kind: http
+  endpoint: https://service.example.invalid/
+  enabled: true

@@ -1,0 +1,14 @@
+devices:
+  - device_id: demo-local
+    name: Local demo
+    platform: linux
+    allowed_operations: [health_check]
+tunnels:
+  - tunnel_id: local-demo
+    type: local
+    source: demo-local
+    target: demo-local
+    initiator: local
+    recovery_owner: local
+    connection_profile:
+      command: hostname

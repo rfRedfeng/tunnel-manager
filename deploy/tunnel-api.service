@@ -1,0 +1,15 @@
+[Unit]
+Description=Tunnel Manager loopback API
+After=tunnel-monitor.service
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=simple
+ExecStart=%h/.local/share/tunnel-manager/venv/bin/tm api serve
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

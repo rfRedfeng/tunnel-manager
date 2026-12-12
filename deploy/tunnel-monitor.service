@@ -1,0 +1,14 @@
+[Unit]
+Description=Tunnel Manager monitor
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=simple
+ExecStart=%h/.local/share/tunnel-manager/venv/bin/tm monitor start --interval 15 --workers 3
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=20
+
+[Install]
+WantedBy=default.target

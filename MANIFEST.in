@@ -1,0 +1,5 @@
+include SKILL.md
+recursive-include config *.example.yaml demo.yaml
+recursive-include deploy *.service
+recursive-include docs *.md
+recursive-include tests *.py *.yaml
