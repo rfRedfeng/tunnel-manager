@@ -78,6 +78,59 @@ journalctl --user -u tunnel-monitor.service -u tunnel-api.service -n 30
 
 要停止并取消自启，执行 `systemctl --user disable --now tunnel-api.service tunnel-monitor.service`。自定义安装路径时修改服务模板的 `ExecStart`。
 
+## 只读 MCP
+
+### 1. 准备同一份配置和缓存
+
+在项目根目录执行以下命令。演示只采集本机，正式接入时可直接使用现有监测器写出的 `monitor.json`。
+
+```bash
+source .venv/bin/activate
+python -m pip install '.[mcp]'
+tm --config config/demo.yaml monitor start --once --state monitor.json
+tm mcp serve --help
+```
+
+若要持续更新，把采集命令中的 `--once` 换成 `--interval 15`，保留该终端运行。单次采集后 CPU 使用率可以为 `null`，第二次采样才有差值。
+
+### 2. 配置客户端
+
+支持 `mcpServers` 的客户端可以使用下列 JSON。将三处 `/absolute/path/tunnel-manager` 替换成项目的绝对路径。使用其他配置格式时，选择 stdio 并分别填入相同的可执行文件与参数列表。
+
+```json
+{
+  "mcpServers": {
+    "tunnel-manager": {
+      "command": "/absolute/path/tunnel-manager/.venv/bin/tm",
+      "args": [
+        "--config", "/absolute/path/tunnel-manager/config/demo.yaml",
+        "mcp", "serve",
+        "--monitor-state", "/absolute/path/tunnel-manager/monitor.json"
+      ]
+    }
+  }
+}
+```
+
+客户端负责启动和停止进程。手动运行 `mcp serve` 时，进程会等待标准输入中的 MCP 请求。标准输出留给协议消息，无需另开 HTTP 服务。
+
+- `--config` 位于 `mcp` 之前。默认使用用户配置目录下的 `tunnel-manager/devices.yaml`。配置在启动时加载，修改拓扑后请重启监测器并重新连接 MCP。
+- `--monitor-state` 位于 `serve` 之后，指向监测器的 `--state` 文件。省略时依次使用进程环境变量 `TM_MONITOR_FILE` 和 `~/.local/state/tunnel-manager/monitor.json`。每次查询都读取最新缓存。`tunnels check` 的 `state.json` 与监测快照用途不同。
+
+### 3. 验证工具
+
+重新连接客户端后，列出工具并依次调用。支持结构化结果的客户端可以读取 `structuredContent`，其余客户端可以解析文本中的同一份 JSON。
+
+| 工具 | 示例参数 | 核对结果 |
+| --- | --- | --- |
+| `get_topology` | `{}` | `nodes` 包含 `demo-local`，`edges` 包含 `local-demo`，`services` 为服务登记列表。 |
+| `get_tunnel_status` | `{"tunnel_id":"local-demo"}` | 检查 `stale` 和 `tunnels["local-demo"].status`。刚采集成功时分别为 `false` 和 `healthy`。传 `{}` 查询全部已登记通道。 |
+| `get_monitor_snapshot` | `{}` | 查看 `monitor_updated_at`、`devices["demo-local"].metrics` 和最近最多 50 条 `events`。 |
+
+**如何理解旧数据**。缓存过期时，`stale` 为 `true`，快照的 `status.overall` 为 `unknown`，通道仍展示最后一次观测值。缓存缺失或无法解析时，已启用且无样本的通道显示 `unknown`，已禁用的显示 `disabled`。先核对两端的文件路径，再检查监测器是否仍在写入。查询未登记的通道会返回工具错误，可从 `get_topology` 取正确的 ID。
+
+**可见范围**。工具只读取所选注册表及其对应的监测数据，客户端可见设备和通道的 ID、名称、拓扑关系及资源指标。连接参数、登录用户、密钥路径、服务 endpoint 和原始探测输出均被省略。工具调用不会执行命令、主动探测或写入状态。
+
 ## 可选操作
 
 - `tm execute DEVICE --command hostname` 根据设备的 `execute:readonly` 配置权限和命令白名单运行诊断。CLI 权限变更标志和审计用于减少误操作，调用者及其配置仍应受信。

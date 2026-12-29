@@ -9,7 +9,7 @@ Tunnel Manager monitors existing tunnels and serves local, read-only health snap
 - **登记与校验**。用 YAML 管理设备、通道和服务，检查引用关系和探测依赖环，区分反向 SSH 的访问方向、连接发起方和恢复责任方。
 - **分层探测**。SSH 检查 TCP、认证和远端执行，Cloudflare 分别检查连接器进程与公网 HTTP。单条通道异常时继续检查其他通道。
 - **持续监测**。采集 Linux CPU、内存和系统负载，保留最近一次有效样本、过期标记和通道状态事件。
-- **只读接口**。通过本地 HTTP API 提供健康、拓扑和快照，分别报告 API 自身、监测数据新鲜度和基础设施状态。
+- **只读接口**。本地 HTTP API 提供健康、拓扑和快照。MCP 客户端可通过 stdio 获取通道状态、拓扑和监测快照。
 - **辅助操作**。提供 SSH 配置渲染、受限诊断命令，以及可选的 SafeFS 回收、恢复和对账。
 
 ## 五分钟本地演示
@@ -46,18 +46,31 @@ curl -fsS http://127.0.0.1:8787/api/v1/snapshot
 
 演示结束后按 Ctrl+C 退出 API。单次采集的快照会随时间过期，持续运行请参考使用指南。
 
+## 接入只读 MCP
+
+在已激活的虚拟环境中安装可选依赖，然后生成一份本机快照。
+
+```bash
+python -m pip install '.[mcp]'
+tm --config config/demo.yaml monitor start --once --state ./monitor.json
+```
+
+在 MCP 客户端中选择 stdio，启动命令为 `tm --config config/demo.yaml mcp serve --monitor-state ./monitor.json`。客户端负责启动进程，若工作目录不同，请使用绝对路径。可直接复制[使用指南中的客户端配置](docs/USAGE.md#只读-mcp)并替换路径。
+
+连接后先调用 `get_topology`，再用 `get_tunnel_status` 查询 `local-demo`，或用 `get_monitor_snapshot` 查看指标和最近事件。查询只读配置与缓存，无需启动 HTTP API。若返回 `stale: true`，请查看采集时间或重新运行监测。
+
 ## 文档
 
-- [使用指南](docs/USAGE.md)涵盖真实设备配置、探测结果、常驻运行、API 与 SafeFS。
+- [使用指南](docs/USAGE.md)涵盖真实设备配置、探测结果、常驻运行、API、MCP 与 SafeFS。
 - [项目介绍与简历表述](docs/PROJECT.md)介绍架构、设计取舍和首版范围。
 - [Agent 使用手册](SKILL.md)说明如何调用 CLI 并解释结果。
 
-当前版本通过 CLI 和本地回环 HTTP 提供接口。MCP 和自动恢复尚未实现。SafeFS 适用于受信环境内的可恢复回收，保留期限用于到期预览。
+自动恢复尚未实现。SafeFS 适用于受信环境内的可恢复回收，保留期限用于到期预览。
 
 ## 开发与测试
 
 ```bash
-python -m pip install -e '.[test]'
+python -m pip install -e '.[test,mcp]'
 python -m pytest -q
 ```
 

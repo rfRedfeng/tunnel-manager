@@ -5,7 +5,9 @@ description: Inspect registered routes and local infrastructure health using the
 
 # Tunnel Manager
 
-使用本技能前，确认用户提供了期望使用的设备配置与目标通道。运行环境需能调用已安装的 `tm`。
+客户端已接入 [MCP](docs/USAGE.md#只读-mcp) 时，使用 `get_topology` 确认通道 ID，使用 `get_tunnel_status` 读取最近通道状态，使用 `get_monitor_snapshot` 查询指标和事件。检查 `stale` 与 `monitor_updated_at`，缓存过期时说明最后观测时间和当前状态未知。
+
+需要主动探测时，确认目标通道与配置，使用已安装的 `tm`。
 
 1. 先用 `tm --config FILE config validate` 验证配置，再用 `tm --config FILE tunnels list --json` 确定目标 ID。
 2. 使用 `tm --config FILE tunnels check TUNNEL_ID --no-state --json` 获取当前状态和分层证据。只检查范围内的通道。

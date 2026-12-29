@@ -38,10 +38,12 @@ def _parse_iso(value: str | None) -> float | None:
         return None
 
 
-def _load_monitor(path: Path) -> dict[str, Any]:
+def load_monitor(path: Path) -> dict[str, Any]:
     try:
         if path.exists():
-            return json.loads(path.read_text(encoding="utf-8"))
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                return data
     except Exception:  # noqa: BLE001
         pass
     return {"tunnels": {}, "devices": {}, "events": [], "updated_at": None}
@@ -65,6 +67,12 @@ def snapshot_id_of(updated_at: str | None, tunnels: dict, devices: dict) -> str:
     """同一份监测快照得到同一个 ID（不是随机数），便于前端去重。"""
     raw = f"{updated_at}|{len(tunnels)}|{len(devices)}"
     return hashlib.sha1(raw.encode("utf-8")).hexdigest()[:16]
+
+
+def monitor_freshness(data: dict[str, Any]) -> dict[str, Any]:
+    ts = _parse_iso(data.get("updated_at"))
+    age = round(time.time() - ts, 1) if ts is not None else None
+    return judge_monitor(data, age)
 
 
 def judge_monitor(data: dict[str, Any], age: float | None) -> dict[str, Any]:
@@ -117,14 +125,12 @@ def api_status() -> dict[str, Any]:
 
 def build_snapshot(registry: Registry, monitor_path: Path,
                    stale_seconds: int = DEFAULT_STALE_SECONDS) -> dict[str, Any]:
-    data = _load_monitor(monitor_path)
+    data = load_monitor(monitor_path)
     updated_at = data.get("updated_at")
-    ts = _parse_iso(updated_at)
-    age = round(time.time() - ts, 1) if ts else None
 
     tunnels = data.get("tunnels", {})
     devices = sanitize_devices(data.get("devices", {}))
-    mstat = judge_monitor(data, age)
+    mstat = monitor_freshness(data)
     istat = judge_infrastructure(tunnels, devices)
 
     overall = "unknown" if not mstat["ok"] else ("ok" if istat["ok"] else "degraded")
@@ -144,7 +150,7 @@ def build_snapshot(registry: Registry, monitor_path: Path,
         },
         "collection_interval_seconds": mstat["interval_seconds"],
         "monitor_updated_at": updated_at,
-        "monitor_age_seconds": age,
+        "monitor_age_seconds": mstat["age_seconds"],
         "stale": not mstat["ok"],
         "tunnels": tunnels,
         "devices": devices,

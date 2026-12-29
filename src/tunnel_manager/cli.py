@@ -259,6 +259,19 @@ def cmd_trash_cleanup(args) -> int:
         return _fs_emit(exc.to_dict(), args)
 
 
+def cmd_mcp_serve(args) -> int:
+    try:
+        from .mcp_server import serve
+    except ModuleNotFoundError as exc:
+        if exc.name != "mcp":
+            raise
+        print("缺少 MCP 依赖，请在当前环境执行 python -m pip install '.[mcp]'", file=sys.stderr)
+        return EXIT_CONFIG
+
+    serve(_load(args), args.monitor_state.expanduser())
+    return EXIT_OK
+
+
 def cmd_api_serve(args) -> int:
     reg = _load(args)
     api_serve(reg, args.host, args.port, args.monitor_state or MONITOR_STATE,
@@ -457,6 +470,13 @@ def build_parser() -> argparse.ArgumentParser:
     tc.add_argument("--json", action="store_true")
     tc.add_argument("--retention-days", type=int, default=30)
     tc.set_defaults(func=cmd_trash_cleanup)
+
+    mcp = sub.add_parser("mcp", help="只读 MCP 工具")
+    mcp_sub = mcp.add_subparsers(dest="action", required=True)
+    mserve = mcp_sub.add_parser("serve", help="由 MCP 客户端通过 stdio 启动")
+    mserve.add_argument("--monitor-state", type=Path, default=MONITOR_STATE,
+                        help="监测缓存路径，与 monitor start --state 一致")
+    mserve.set_defaults(func=cmd_mcp_serve)
 
     api = sub.add_parser("api", help="只读 HTTP API")
     asub = api.add_subparsers(dest="action", required=True)
